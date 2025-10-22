@@ -24,49 +24,99 @@
      // Flag to skip blur validation when Save is clicked
      self.isManualSaveTriggered = false;
 
-     // Define blur handler
-     self.shortNameBlurHandler = function () {
-         if (self.isSaving || self.isManualSaveTriggered) return; // Skip during save click
+    // Define blur handler
+    self.shortNameBlurHandler = function () {
+        // Add small delay to allow save button click to set flags first
+        setTimeout(() => {
+            if (self.isSaving || self.isManualSaveTriggered) return; // Skip during save click
 
-         var typedShortName = $(this).val().trim();
-         if (!typedShortName || typedShortName === self.originalShortName) return;
+            var typedShortName = $("#txt_shortname").val().trim();
+            if (!typedShortName || typedShortName === self.originalShortName) return;
 
-         console.log("Checking Short Name:", typedShortName);
+            console.log("Checking Short Name:", typedShortName);
 
-         dataService.CheckShortName(typedShortName, "CheckShortName")
-             .done((data) => {
-                 if (data && data[0].message && data[0].message.trim() !== "") {
-                     coreUtil.alerts.message.show(
-                         coreUtil.stringhelper.content.get(data[0].message.trim()),
-                         ""
-                     );
-                 } else {
-                     console.log("Short Name is unique:", typedShortName);
-                     self.shortNameValidated = true;
-                 }
-             })
-             .fail((err) => {
-                 console.error("Error while checking short name:", err);
-                 coreUtil.alerts.notify.error("Error while validating Short Name");
-             });
-     };
+            dataService.CheckShortName(typedShortName, "CheckShortName")
+                .done((data) => {
+                    if (data && data[0].message && data[0].message.trim() !== "") {
+                        coreUtil.alerts.message.show(
+                            coreUtil.stringhelper.content.get(data[0].message.trim()),
+                            ""
+                        );
+                    } else {
+                        console.log("Short Name is unique:", typedShortName);
+                        self.shortNameValidated = true;
+                    }
+                })
+                .fail((err) => {
+                    console.error("Error while checking short name:", err);
+                    coreUtil.alerts.notify.error("Error while validating Short Name");
+                });
+        }, 100); // 100ms delay allows click event to fire first
+    };
 
      $("#txt_shortname").off("blur").on("blur", self.shortNameBlurHandler);
  };
 
 
- onSaveSystemInformation = (e) => {
-     debugger;
-     var self = this;
-     self.isSaving = true;
-     self.isManualSaveTriggered = true; // 🔹 prevent blur validation
+onSaveSystemInformation = (e) => {
+    debugger;
+    var self = this;
+    
+    // Set flag immediately to prevent blur validation
+    self.isManualSaveTriggered = true;
+    self.isSaving = true;
 
-     // Temporarily remove blur handler
-     $("#txt_shortname").off("blur", self.shortNameBlurHandler);
+    // Temporarily remove blur handler
+    $("#txt_shortname").off("blur", self.shortNameBlurHandler);
 
-     self.showLoading(true);
+    // Validate short name before proceeding
+    var currentShortName = self.systeminfo_shortname() ? self.systeminfo_shortname().toString().trim() : "";
+    if (currentShortName && currentShortName !== self.originalShortName) {
+        // Short name changed, validate it first
+        dataService.CheckShortName(currentShortName, "CheckShortName")
+            .done((validationData) => {
+                if (validationData && validationData[0].message && validationData[0].message.trim() !== "") {
+                    // Validation failed - show error and stop
+                    self.showLoading(false);
+                    self.isSaving = false;
+                    self.isManualSaveTriggered = false;
+                    
+                    coreUtil.alerts.message.show(
+                        coreUtil.stringhelper.content.get(validationData[0].message.trim()),
+                        ""
+                    );
+                    
+                    // Re-attach blur handler
+                    $("#txt_shortname").on("blur", self.shortNameBlurHandler);
+                    return;
+                } else {
+                    // Validation passed, proceed with save
+                    self.performSaveOperation();
+                }
+            })
+            .fail((err) => {
+                console.error("Error while checking short name:", err);
+                self.showLoading(false);
+                self.isSaving = false;
+                self.isManualSaveTriggered = false;
+                
+                coreUtil.alerts.notify.error("Error while validating Short Name");
+                
+                // Re-attach blur handler
+                $("#txt_shortname").on("blur", self.shortNameBlurHandler);
+            });
+    } else {
+        // No validation needed, proceed with save
+        self.performSaveOperation();
+    }
+};
 
-     var data = new CompanySystemInformation();
+performSaveOperation = () => {
+    var self = this;
+    
+    self.showLoading(true);
+
+    var data = new CompanySystemInformation();
 
      data.segment = self.Company_Segments_checked().length > 0
          ? self.Company_Segments_checked().join(",")
