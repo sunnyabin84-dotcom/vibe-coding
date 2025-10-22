@@ -1,0 +1,151 @@
+ editSystemInfo = () => {
+     debugger;
+     var self = this;
+
+     self.originalShortName = self.systeminfo_shortname() ? self.systeminfo_shortname().toString().trim() : "";
+
+     self.systeminfo_showAddButton(false);
+     self.systeminfo_showAmendButton(false);
+     self.systeminfo_showDeleteButton(false);
+     self.systeminfo_showSaveButton(true);
+     self.systeminfo_showDiscardButton(true);
+
+     self.master_Opr_Mode("Edit");
+     self.isPageAmmended(true);
+
+     $("#ddl_Parent_Company").data("kendoDropDownList").readonly(false);
+     $("#ddl_Company_types").data("kendoDropDownList").readonly(false);
+     $("#ddl_Local_Currency").data("kendoDropDownList").readonly(false);
+     $("#ddl_Consolidation_Type").data("kendoDropDownList").readonly(false);
+     $("#ddl_Circle_List").data("kendoDropDownList").readonly(false);
+
+     $("#txt_shortname").prop("readonly", false);
+
+     // Flag to skip blur validation when Save is clicked
+     self.isManualSaveTriggered = false;
+
+     // Define blur handler
+     self.shortNameBlurHandler = function () {
+         if (self.isSaving || self.isManualSaveTriggered) return; // Skip during save click
+
+         var typedShortName = $(this).val().trim();
+         if (!typedShortName || typedShortName === self.originalShortName) return;
+
+         console.log("Checking Short Name:", typedShortName);
+
+         dataService.CheckShortName(typedShortName, "CheckShortName")
+             .done((data) => {
+                 if (data && data[0].message && data[0].message.trim() !== "") {
+                     coreUtil.alerts.message.show(
+                         coreUtil.stringhelper.content.get(data[0].message.trim()),
+                         ""
+                     );
+                 } else {
+                     console.log("Short Name is unique:", typedShortName);
+                     self.shortNameValidated = true;
+                 }
+             })
+             .fail((err) => {
+                 console.error("Error while checking short name:", err);
+                 coreUtil.alerts.notify.error("Error while validating Short Name");
+             });
+     };
+
+     $("#txt_shortname").off("blur").on("blur", self.shortNameBlurHandler);
+ };
+
+
+ onSaveSystemInformation = (e) => {
+     debugger;
+     var self = this;
+     self.isSaving = true;
+     self.isManualSaveTriggered = true; // 🔹 prevent blur validation
+
+     // Temporarily remove blur handler
+     $("#txt_shortname").off("blur", self.shortNameBlurHandler);
+
+     self.showLoading(true);
+
+     var data = new CompanySystemInformation();
+
+     data.segment = self.Company_Segments_checked().length > 0
+         ? self.Company_Segments_checked().join(",")
+         : "";
+
+     data.id = self.companyId();
+     data.ParentCompanyId = self.systeminfo_parent();
+     data.companyTypeId = self.systeminfo_companytype();
+     data.localCurrencyId = self.systeminfo_localcurrency();
+     data.consolidationTypeId = self.systeminfo_consolidationtype();
+     data.mISNo = self.systeminfo_misno();
+     data.circleId = self.systeminfo_circle();
+     data.ShorCode = self.systeminfo_shortcode();
+     data.phone1 = self.systeminfo_phone1();
+     data.phone2 = self.systeminfo_phone2();
+     data.fax1 = self.systeminfo_fax1();
+     data.fax2 = self.systeminfo_fax2();
+     data.telex = self.systeminfo_telex();
+     data.email = self.systeminfo_email();
+     data.website = self.systeminfo_website();
+
+     if (self.systeminfo_shortname())
+         data.shortname = self.systeminfo_shortname().toString().trim();
+
+     if (self.systeminfo_dummyentity() != null) {
+         data.dummyEntity = self.systeminfo_dummyentity().toString() === "true" ? "Y" : "N";
+     } else {
+         data.dummyEntity = "N";
+     }
+
+     data.operationType = "SYS_UPD";
+
+     dataService.InsertUpdateSystemInfo(data)
+         .done(function (response) {
+             debugger;
+             console.log("response", response);
+             self.showLoading(false);
+             self.isSaving = false;
+             self.isManualSaveTriggered = false; 
+
+             // Re-attach blur handler after save operation
+             $("#txt_shortname").on("blur", self.shortNameBlurHandler);
+
+             if (response && response.result && response.result.isSuccess) {
+                 self.populateSingleCompany();
+                 com.OnSaveVisibility();
+
+                 self.systeminfo_showAddButton(false);
+                 self.systeminfo_showAmendButton(true);
+                 self.systeminfo_showDeleteButton(false);
+                 self.systeminfo_showSaveButton(false);
+                 self.systeminfo_showDiscardButton(false);
+
+                 self.master_Opr_Mode(null);
+                 self.isPageAmmended(false);
+
+                 $("#ddl_Parent_Company").data("kendoDropDownList").readonly(true);
+                 $("#ddl_Company_types").data("kendoDropDownList").readonly(true);
+                 $("#ddl_Local_Currency").data("kendoDropDownList").readonly(true);
+                 $("#ddl_Consolidation_Type").data("kendoDropDownList").readonly(true);
+                 $("#ddl_Circle_List").data("kendoDropDownList").readonly(true);
+             } else {
+                 self.systeminfo_showSaveButton(true);
+                 $("#txt_shortname").prop("readonly", false);
+             }
+         })
+
+         .fail(function () {
+             self.showLoading(false);
+             self.isSaving = false;
+             self.isManualSaveTriggered = false;
+
+             $("#txt_shortname").on("blur", self.shortNameBlurHandler);
+
+             coreUtil.alerts.notify.error(coreUtil.stringhelper.content.get("COM_ERROR_MSG"));
+             self.systeminfo_showAddButton(false);
+             self.systeminfo_showAmendButton(true);
+             self.systeminfo_showDeleteButton(false);
+             self.systeminfo_showSaveButton(true);
+             self.systeminfo_showDiscardButton(true);
+         });
+ };
